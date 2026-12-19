@@ -1,0 +1,44 @@
+name: Sync Upstream & Rebuild
+
+on:
+  schedule:
+    - cron: '0 2 * * *' # 每天 UTC 02:00（北京时间 10:00）检查一次
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Sync with Jack-bin183/openwrt-Mu5250
+        id: sync
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/Jack-bin183/openwrt-Mu5250.git
+          git fetch upstream main
+
+          NEW_COMMITS=$(git rev-list --count HEAD..upstream/main)
+          echo "New upstream commits: $NEW_COMMITS"
+          if [ "$NEW_COMMITS" -eq 0 ]; then
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git merge --no-edit upstream/main
+          git push origin main
+          echo "updated=true" >> "$GITHUB_OUTPUT"
+
+      - name: Trigger build workflow
+        if: steps.sync.outputs.updated == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build-u60pro.yml --ref main
